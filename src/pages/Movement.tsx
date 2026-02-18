@@ -9,7 +9,7 @@ const Movement: React.FC = () => {
             <Navbar />
 
             <div className="video-background">
-                <video autoPlay loop muted playsInline>
+                <video autoPlay loop muted playsInline poster="/frames/ezgif-frame-001.jpg">
                     <source src="/background.mp4" type="video/mp4" />
                 </video>
                 <div className="video-overlay" />

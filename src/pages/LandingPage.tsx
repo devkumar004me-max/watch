@@ -27,26 +27,44 @@ const LandingPage: React.FC = () => {
 
     useEffect(() => {
         const preloadImages = async () => {
-            const loadedImages: HTMLImageElement[] = [];
+            const loadedImages: HTMLImageElement[] = new Array(240);
             let loadedCount = 0;
+            const batchSize = 10; // Load 10 frames at a time in parallel
 
-            for (let i = 1; i <= 240; i++) {
-                try {
+            const loadFrame = (i: number) => {
+                return new Promise<void>((resolve) => {
                     const img = new Image();
                     img.src = `/frames/ezgif-frame-${i.toString().padStart(3, '0')}.jpg`;
-                    // Wait for load instead of decode for better compatibility
-                    await new Promise((resolve) => {
-                        img.onload = resolve;
-                        img.onerror = resolve; // Continue even if one fails
-                    });
-                    loadedCount++;
-                    setLoadingProgress((loadedCount / 240) * 100);
-                    loadedImages.push(img);
-                } catch (e) {
-                    console.error("Frame failed to load", i);
+                    img.onload = () => {
+                        loadedImages[i - 1] = img;
+                        loadedCount++;
+                        setLoadingProgress((loadedCount / 240) * 100);
+                        resolve();
+                    };
+                    img.onerror = () => {
+                        console.warn(`Frame ${i} failed`);
+                        loadedCount++;
+                        resolve();
+                    };
+                });
+            };
+
+            // Load in batches to avoid overwhelming the browser/network
+            for (let i = 1; i <= 240; i += batchSize) {
+                const batch = [];
+                for (let j = i; j < i + batchSize && j <= 240; j++) {
+                    batch.push(loadFrame(j));
+                }
+                await Promise.all(batch);
+
+                // Low-latency entry: if we have 60 frames (25%), we can technically start rendering 
+                // while the rest continue in the background for a smoother feel.
+                if (i === 1) { // After the first batch (frames 1-10)
+                    setImages([...loadedImages.filter(img => img !== undefined)]);
                 }
             }
-            setImages(loadedImages);
+
+            setImages(loadedImages.filter(img => img !== undefined));
         };
 
         preloadImages();
@@ -127,7 +145,7 @@ const LandingPage: React.FC = () => {
                 style={{ scaleX: scrollYProgress, transformOrigin: '0%' }}
             />
 
-            {loadingProgress < 100 && (
+            {loadingProgress < 40 && (
                 <div style={{
                     position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
                     backgroundColor: '#050505', display: 'flex', flexDirection: 'column',
@@ -136,17 +154,18 @@ const LandingPage: React.FC = () => {
                 }}>
                     <h2 style={{ letterSpacing: '0.4em', marginBottom: '1rem', fontSize: '0.8rem' }}>CALIBRATING ENGINE</h2>
                     <div style={{ width: '200px', height: '2px', backgroundColor: 'rgba(255,255,255,0.1)' }}>
-                        <div style={{ width: `${loadingProgress}%`, height: '100%', backgroundColor: '#FF0000', transition: 'width 0.3s' }} />
+                        <div style={{ width: `${(loadingProgress / 40) * 100}%`, height: '100%', backgroundColor: '#FF0000', transition: 'width 0.3s' }} />
                     </div>
+                    <p style={{ marginTop: '1rem', fontSize: '0.6rem', color: '#333', letterSpacing: '0.1em' }}>INITIALIZING CORE... {Math.round(loadingProgress)}%</p>
                 </div>
             )}
 
             <canvas ref={canvasRef} style={{ width: '100vw', height: '100vh', position: 'fixed', top: 0, left: 0 }} />
 
             <nav className="glass-navbar" style={{
-                opacity: isNavVisible ? 1 : (loadingProgress >= 100 ? 0.3 : 0),
+                opacity: isNavVisible ? 1 : (loadingProgress >= 40 ? 0.3 : 0),
                 transform: isNavVisible ? 'translateY(0)' : 'translateY(-20px)',
-                pointerEvents: isNavVisible || loadingProgress >= 100 ? 'auto' : 'none'
+                pointerEvents: isNavVisible || loadingProgress >= 40 ? 'auto' : 'none'
             }}>
                 <Link to="/" className="nav-logo">CARBON SERIES V1</Link>
                 <div className="nav-links">
